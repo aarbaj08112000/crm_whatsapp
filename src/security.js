@@ -1,0 +1,9 @@
+import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import {query} from './db.js';
+const hashKey=(key)=>crypto.createHmac('sha256',process.env.API_KEY_PEPPER).update(key).digest('hex');
+export const createToken=(user)=>jwt.sign({sub:String(user.id),role:user.role},process.env.JWT_SECRET,{expiresIn:'12h'});
+export function requireUser(req,res,next){try{const token=(req.headers.authorization||'').replace(/^Bearer\s+/i,'');req.user=jwt.verify(token,process.env.JWT_SECRET);next();}catch{return res.status(401).json({success:false,error:{code:'UNAUTHORIZED',message:'Valid bearer token required'}})}}
+export async function requireApiKey(req,res,next){try{const raw=req.get('x-api-key')||'';if(!raw.startsWith('wak_'))return res.status(401).json({success:false,error:{code:'API_KEY_REQUIRED',message:'x-api-key header required'}});const rows=await query('SELECT * FROM wa_api_keys WHERE key_hash=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>UTC_TIMESTAMP()) LIMIT 1',[hashKey(raw)]);if(!rows.length)return res.status(401).json({success:false,error:{code:'INVALID_API_KEY',message:'API key invalid, expired or revoked'}});const k=rows[0];req.apiKey=k;req.user={sub:String(k.user_id),role:'user'};req.accountId=k.account_id;await query('UPDATE wa_api_keys SET last_used_at=UTC_TIMESTAMP() WHERE id=?',[k.id]);next();}catch(e){next(e)}}
+export function generateApiKey(){const raw='wak_'+crypto.randomBytes(32).toString('hex');return {raw,hash:hashKey(raw),prefix:raw.slice(0,12)}}
+export function requirePermission(permission){return (req,res,next)=>{const p=typeof req.apiKey?.permissions==='string'?JSON.parse(req.apiKey.permissions):(req.apiKey?.permissions||[]);if(req.apiKey && !p.includes('*')&&!p.includes(permission))return res.status(403).json({success:false,error:{code:'FORBIDDEN',message:`Missing permission: ${permission}`}});next();}}
