@@ -197,7 +197,11 @@ export async function sendMedia(id,to,kind,media,caption='',options={}){
     source=Buffer.from(rawB64,'base64');
   }else if(media?.url){
     if(!/^https?:\/\//i.test(media.url))throw Object.assign(new Error('Media URL must use HTTP/HTTPS'),{status:422});
-    source={url:media.url};
+    const r=await fetch(media.url,{signal:AbortSignal.timeout(20000)});
+    if(!r.ok)throw Object.assign(new Error(`Failed to fetch media URL (${r.status})`),{status:422});
+    const ct=(r.headers.get('content-type')||'').toLowerCase();
+    if(ct.includes('text/html'))throw Object.assign(new Error('Media URL returned HTML instead of a file (check auth/path)'),{status:422});
+    source=Buffer.from(await r.arrayBuffer());
   }else{
     throw Object.assign(new Error(`${kind}.url or ${kind}.base64 is required`),{status:422});
   }
