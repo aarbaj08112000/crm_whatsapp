@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express'; import cors from 'cors'; import bcrypt from 'bcryptjs'; import crypto from 'node:crypto';
 import {query,pool} from './db.js'; import {createToken,requireUser,requireApiKey,generateApiKey,requirePermission} from './security.js';
-import {startAccount,stopAccount,reconnectAccount,accountStatus,sendText,sendMedia,sendLocation,sendContact,replyToMessage,reactToMessage,editStoredMessage,deleteStoredMessage,forwardStoredMessage,markStoredMessageRead,setChatPresence,checkWhatsAppNumber,getGroupInfo,createWhatsAppGroup,updateWhatsAppGroupParticipants,leaveWhatsAppGroup,downloadStoredMedia,gatewayEvents,getRelatedJidsAsync} from './whatsapp.js';
+import {startAccount,stopAccount,reconnectAccount,accountStatus,sendText,sendMedia,sendLocation,sendContact,replyToMessage,reactToMessage,editStoredMessage,deleteStoredMessage,forwardStoredMessage,markStoredMessageRead,setChatPresence,checkWhatsAppNumber,getGroupInfo,listParticipatingGroups,createWhatsAppGroup,updateWhatsAppGroupParticipants,leaveWhatsAppGroup,downloadStoredMedia,gatewayEvents,getRelatedJidsAsync} from './whatsapp.js';
 const app=express();app.use(cors());app.use(express.json({limit:'2mb'}));app.use(express.static(new URL('../public', import.meta.url).pathname));
 const ok=(res,data,status=200)=>res.status(status).json({success:true,data});
 const fail=(res,status,code,message)=>res.status(status).json({success:false,error:{code,message}});
@@ -212,7 +212,31 @@ app.get('/api/v1/public/chats',async(req,res)=>{
     ORDER BY c.last_row_id DESC
     LIMIT 200
   `,[id]);
-  ok(res,rows);
+  const groups = await listParticipatingGroups(id);
+  const groupMap = new Map(groups.map((g) => [g.jid, g]));
+  const seenJids = new Set();
+  const enriched = rows.map((r) => {
+    seenJids.add(r.chat_jid);
+    const g = groupMap.get(r.chat_jid);
+    return g ? { ...r, chat_name: g.subject, participants_count: g.participantsCount } : r;
+  });
+  for (const g of groups) {
+    if (!seenJids.has(g.jid)) {
+      enriched.push({
+        chat_jid: g.jid,
+        chat_name: g.subject,
+        participants_count: g.participantsCount,
+        last_message_at: null,
+        last_row_id: 0,
+        message_count: 0,
+        unread_count: 0,
+        last_message_text: null,
+        last_message_type: null,
+        last_direction: null,
+      });
+    }
+  }
+  ok(res,enriched);
 });
 app.post('/api/v1/public/chats/:jid/read',async(req,res)=>{
   const id=await resolvePublicAccount(req,res);if(!id)return;

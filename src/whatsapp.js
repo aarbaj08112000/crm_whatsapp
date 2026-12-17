@@ -318,6 +318,19 @@ export async function getGroupInfo(accountId, groupJid) {
   const rt = await connectedSocket(accountId);
   return rt.sock.groupMetadata(groupJid);
 }
+export async function listParticipatingGroups(accountId) {
+  try {
+    const rt = await connectedSocket(accountId);
+    const groups = await rt.sock.groupFetchAllParticipating();
+    return Object.values(groups || {}).map((g) => ({
+      jid: g.id,
+      subject: g.subject || g.id,
+      participantsCount: Array.isArray(g.participants) ? g.participants.length : 0,
+    }));
+  } catch {
+    return [];
+  }
+}
 export async function createWhatsAppGroup(accountId, subject, participants) {
   const rt = await connectedSocket(accountId);
   const jids = (participants || []).map(toJid);
