@@ -318,6 +318,14 @@ export async function getGroupInfo(accountId, groupJid) {
   const rt = await connectedSocket(accountId);
   return rt.sock.groupMetadata(groupJid);
 }
+export async function getProfilePictureUrl(accountId, jid) {
+  try {
+    const rt = await connectedSocket(accountId);
+    return await rt.sock.profilePictureUrl(jid, 'image');
+  } catch {
+    return null;
+  }
+}
 export async function listParticipatingGroups(accountId) {
   try {
     const rt = await connectedSocket(accountId);

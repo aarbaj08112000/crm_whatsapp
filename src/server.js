@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import express from 'express'; import cors from 'cors'; import bcrypt from 'bcryptjs'; import crypto from 'node:crypto';
 import {query,pool} from './db.js'; import {createToken,requireUser,requireApiKey,generateApiKey,requirePermission} from './security.js';
-import {startAccount,stopAccount,reconnectAccount,accountStatus,sendText,sendMedia,sendLocation,sendContact,replyToMessage,reactToMessage,editStoredMessage,deleteStoredMessage,forwardStoredMessage,markStoredMessageRead,setChatPresence,checkWhatsAppNumber,getGroupInfo,listParticipatingGroups,createWhatsAppGroup,updateWhatsAppGroupParticipants,updateGroupPicture,updateGroupDescription,leaveWhatsAppGroup,downloadStoredMedia,gatewayEvents,getRelatedJidsAsync} from './whatsapp.js';
+import {startAccount,stopAccount,reconnectAccount,accountStatus,sendText,sendMedia,sendLocation,sendContact,replyToMessage,reactToMessage,editStoredMessage,deleteStoredMessage,forwardStoredMessage,markStoredMessageRead,setChatPresence,checkWhatsAppNumber,getGroupInfo,getProfilePictureUrl,listParticipatingGroups,createWhatsAppGroup,updateWhatsAppGroupParticipants,updateGroupPicture,updateGroupDescription,leaveWhatsAppGroup,downloadStoredMedia,gatewayEvents,getRelatedJidsAsync} from './whatsapp.js';
 const app=express();app.use(cors());app.use(express.json({limit:'2mb'}));app.use(express.static(new URL('../public', import.meta.url).pathname));
 const ok=(res,data,status=200)=>res.status(status).json({success:true,data});
 const fail=(res,status,code,message)=>res.status(status).json({success:false,error:{code,message}});
@@ -215,11 +215,15 @@ app.get('/api/v1/public/chats',async(req,res)=>{
   const groups = await listParticipatingGroups(id);
   const groupMap = new Map(groups.map((g) => [g.jid, g]));
   const seenJids = new Set();
-  const enriched = rows.map((r) => {
+  const enriched = await Promise.all(rows.map(async (r, idx) => {
     seenJids.add(r.chat_jid);
     const g = groupMap.get(r.chat_jid);
-    return g ? { ...r, chat_name: g.subject, participants_count: g.participantsCount, avatar_url: g.avatarUrl || null } : r;
-  });
+    if (g) {
+      return { ...r, chat_name: g.subject, participants_count: g.participantsCount, avatar_url: g.avatarUrl || null };
+    }
+    const avatar_url = idx < 25 ? await getProfilePictureUrl(id, r.chat_jid) : null;
+    return { ...r, avatar_url };
+  }));
   for (const g of groups) {
     if (!seenJids.has(g.jid)) {
       enriched.push({
