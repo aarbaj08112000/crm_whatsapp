@@ -343,6 +343,18 @@ export async function updateWhatsAppGroupParticipants(accountId, groupJid, parti
   const rt = await connectedSocket(accountId);
   return rt.sock.groupParticipantsUpdate(groupJid, (participants || []).map(toJid), action);
 }
+export async function updateGroupPicture(accountId, groupJid, base64Image) {
+  const rt = await connectedSocket(accountId);
+  const clean = String(base64Image || '').replace(/^data:image\/\w+;base64,/, '');
+  if (!clean) throw Object.assign(new Error('image base64 is required'), { status: 422 });
+  await rt.sock.updateProfilePicture(groupJid, Buffer.from(clean, 'base64'));
+  return { group_jid: groupJid, updated: true };
+}
+export async function updateGroupDescription(accountId, groupJid, description) {
+  const rt = await connectedSocket(accountId);
+  await rt.sock.groupUpdateDescription(groupJid, String(description || ''));
+  return { group_jid: groupJid, description: String(description || ''), updated: true };
+}
 export async function downloadStoredMedia(accountId, messageId) {
   const { raw } = await storedMessage(accountId, messageId);
   const msg = raw?.message || {};
