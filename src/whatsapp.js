@@ -9,7 +9,7 @@ gatewayEvents.setMaxListeners(100);
 export const sessions=new Map();
 export const lidToPn = new Map(); // lid -> phone@s.whatsapp.net
 export const pnToLid = new Map(); // phone@s.whatsapp.net -> lid
-const dir=id=>path.join(root,'sessions',id);
+const dir=id=>path.join(process.env.WA_SESSION_DIR||path.join(root,'sessions'),id);
 const getText = (m) => {
   const msg = m?.message || m;
   if (!msg) return '';
@@ -180,6 +180,7 @@ sock.ev.on('message-receipt.update',async updates=>{for(const item of updates||[
 sock.ev.on('groups.update',async updates=>{for(const group of updates||[])await emitWebhook(id,'group.updated',group)});sock.ev.on('group-participants.update',async event=>{await emitWebhook(id,'group.participants.updated',event)});sock.ev.on('messaging-history.set',async({messages,contacts})=>{for(const c of contacts||[]){if(c.lid&&c.id)rememberLidPair(c.lid,c.id);}for(const m of messages||[]){try{await upsertWaMessage(id,sock,m);}catch(e){console.error('history upsert error:',e.message);}}});
 sock.ev.on('messages.upsert',async({messages,type})=>{for(const m of messages){const saved=await upsertWaMessage(id,sock,m).catch(e=>{console.error('upsert error:',e.message);return null;});if(saved){gatewayEvents.emit('event',{account_id:id,type:'message.new',data:saved});if(!m.key.fromMe&&type==='notify')await emitWebhook(id,'message.received',{message_id:saved.mid,from:saved.jid.replace(/@.*/,''),chat_jid:saved.jid,push_name:m.pushName||null,type:saved.messageType,text:saved.text,timestamp:saved.ts});}}});
 sock.ev.on('messages.update',async(updates)=>{for(const u of updates){const st=u?.update?.status;const mid=u?.key?.id;if(st&&mid){const status=st>=4?'read':st>=3?'delivered':'sent';await query('UPDATE wa_messages SET status = ? WHERE account_id = ? AND message_id = ?',[status,id,mid]).catch(()=>{});}}});
+sock.ev.on('message-receipt.update',async(receipts)=>{for(const r of receipts){const mid=r?.key?.id;const rec=r?.receipt;if(mid&&rec){const status=rec.readTimestamp||rec.playedTimestamp?'read':rec.receiptTimestamp?'delivered':null;if(status)await query('UPDATE wa_messages SET status = ? WHERE account_id = ? AND message_id = ?',[status,id,mid]).catch(()=>{});}}});
 return rt;}
 export async function stopAccount(id,remove=false){const rt=sessions.get(id);if(rt?.sock){try{await rt.sock.logout();}catch{}try{rt.sock.end?.();}catch{}rt.sock=null;}sessions.delete(id);if(remove)fs.rmSync(dir(id),{recursive:true,force:true});}
 export async function reconnectAccount(account, reset = false) {

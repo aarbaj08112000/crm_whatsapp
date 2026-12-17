@@ -216,7 +216,14 @@ app.get('/api/v1/public/chats',async(req,res)=>{
 });
 app.post('/api/v1/public/chats/:jid/read',async(req,res)=>{
   const id=await resolvePublicAccount(req,res);if(!id)return;
+  const unread=await query('SELECT message_id FROM wa_messages WHERE account_id=? AND chat_jid=? AND direction="in" AND status="received" ORDER BY id DESC LIMIT 25',[id,req.params.jid]);
   await query('UPDATE wa_messages SET status="read" WHERE account_id=? AND chat_jid=? AND direction="in" AND status="received"',[id,req.params.jid]);
+  if(unread.length>0){
+    try{
+      const rt=getRuntime(id);
+      if(rt?.sock) await rt.sock.readMessages(unread.map(r=>({remoteJid:req.params.jid,id:r.message_id,fromMe:false})));
+    }catch{}
+  }
   ok(res,{chat_jid:req.params.jid,read:true});
 });
 app.get('/api/v1/public/chats/:jid/messages',async(req,res)=>{
