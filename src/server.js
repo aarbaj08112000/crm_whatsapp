@@ -218,7 +218,7 @@ app.get('/api/v1/public/chats',async(req,res)=>{
   const enriched = rows.map((r) => {
     seenJids.add(r.chat_jid);
     const g = groupMap.get(r.chat_jid);
-    return g ? { ...r, chat_name: g.subject, participants_count: g.participantsCount } : r;
+    return g ? { ...r, chat_name: g.subject, participants_count: g.participantsCount, avatar_url: g.avatarUrl || null } : r;
   });
   for (const g of groups) {
     if (!seenJids.has(g.jid)) {
@@ -226,6 +226,7 @@ app.get('/api/v1/public/chats',async(req,res)=>{
         chat_jid: g.jid,
         chat_name: g.subject,
         participants_count: g.participantsCount,
+        avatar_url: g.avatarUrl || null,
         last_message_at: null,
         last_row_id: 0,
         message_count: 0,

@@ -322,11 +322,21 @@ export async function listParticipatingGroups(accountId) {
   try {
     const rt = await connectedSocket(accountId);
     const groups = await rt.sock.groupFetchAllParticipating();
-    return Object.values(groups || {}).map((g) => ({
-      jid: g.id,
-      subject: g.subject || g.id,
-      participantsCount: Array.isArray(g.participants) ? g.participants.length : 0,
-    }));
+    const list = Object.values(groups || {});
+    return await Promise.all(
+      list.map(async (g) => {
+        let avatarUrl = null;
+        try {
+          avatarUrl = await rt.sock.profilePictureUrl(g.id, 'image');
+        } catch {}
+        return {
+          jid: g.id,
+          subject: g.subject || g.id,
+          participantsCount: Array.isArray(g.participants) ? g.participants.length : 0,
+          avatarUrl,
+        };
+      })
+    );
   } catch {
     return [];
   }
