@@ -221,6 +221,15 @@ app.get('/api/v1/public/chats',async(req,res)=>{
     if (g) {
       return { ...r, chat_name: g.subject, participants_count: g.participantsCount, avatar_url: g.avatarUrl || null };
     }
+    if (r.chat_jid.endsWith('@g.us')) {
+      let subject = null;
+      try {
+        const meta = await getGroupInfo(id, r.chat_jid);
+        subject = meta?.subject || null;
+      } catch {}
+      const avatar_url = idx < 25 ? await getProfilePictureUrl(id, r.chat_jid) : null;
+      return { ...r, chat_name: subject, avatar_url };
+    }
     const avatar_url = idx < 25 ? await getProfilePictureUrl(id, r.chat_jid) : null;
     return { ...r, avatar_url };
   }));
